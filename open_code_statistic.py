@@ -28,11 +28,6 @@ CODE_MAPPING = {
         "Requesting data validation",
         "Requesting assumption validation",
     ],
-    "Reliance / Decision": [
-        "Accepting the answer",
-        "Accepting a flawed answer",
-        "Proceeding without resolving concern",
-    ],
     "Agent Behavior": [
         "Relying on pre-existing analysis",
         "Exposing an assumption",
