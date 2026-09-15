@@ -1,6 +1,10 @@
 import os
+import re
+import math
 import pandas as pd
 from collections import Counter
+from xml.etree import ElementTree as ET
+from openpyxl import load_workbook
 
 FILE_PATH = "label/Participant.xlsx"
 OUTPUT_PATH = "label/Results.xlsx"
@@ -42,6 +46,135 @@ CODE_TO_CATEGORY = {
     for code in codes
 }
 
+GROUPS = {
+    "A1": {
+        1: ("Steam",   1, "Reference"),
+        2: ("Steam",   2, "Flawed"),
+        3: ("Grocery", 3, "Reference"),
+        4: ("Grocery", 4, "Flawed"),
+    },
+    "A2": {
+        1: ("Steam",   1, "Flawed"),
+        2: ("Steam",   2, "Reference"),
+        3: ("Grocery", 3, "Flawed"),
+        4: ("Grocery", 4, "Reference"),
+    },
+    "B1": {
+        1: ("Grocery", 1, "Reference"),
+        2: ("Grocery", 2, "Flawed"),
+        3: ("Steam",   3, "Reference"),
+        4: ("Steam",   4, "Flawed"),
+    },
+    "B2": {
+        1: ("Grocery", 1, "Flawed"),
+        2: ("Grocery", 2, "Reference"),
+        3: ("Steam",   3, "Flawed"),
+        4: ("Steam",   4, "Reference"),
+    },
+    "C1": {
+        1: ("Steam",   3, "Reference"),
+        2: ("Steam",   4, "Flawed"),
+        3: ("Grocery", 1, "Reference"),
+        4: ("Grocery", 2, "Flawed"),
+    },
+    "C2": {
+        1: ("Steam",   3, "Flawed"),
+        2: ("Steam",   4, "Reference"),
+        3: ("Grocery", 1, "Flawed"),
+        4: ("Grocery", 2, "Reference"),
+    },
+    "D1": {
+        1: ("Grocery", 3, "Reference"),
+        2: ("Grocery", 4, "Flawed"),
+        3: ("Steam",   1, "Reference"),
+        4: ("Steam",   2, "Flawed"),
+    },
+    "D2": {
+        1: ("Grocery", 3, "Flawed"),
+        2: ("Grocery", 4, "Reference"),
+        3: ("Steam",   1, "Flawed"),
+        4: ("Steam",   2, "Reference"),
+    },
+}
+
+TASK_COLORS = {
+    1: (251, 242, 208),
+    2: (221, 233, 213),
+    3: (206, 218, 245),
+    4: (245, 230, 208),
+}
+
+def parse_tab_name(name):
+    m = re.fullmatch(
+        r"P(\d+)(A1|A2|B1|B2|C1|C2|D1|D2)",
+        name.strip(),
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    return int(m.group(1)), m.group(2).upper()
+
+def rgb_distance(a, b):
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
+
+def apply_tint(rgb, tint):
+    if not tint:
+        return rgb
+    result = []
+    for v in rgb:
+        nv = v * (1 + tint) if tint < 0 else v * (1 - tint) + 255 * tint
+        result.append(max(0, min(255, round(nv))))
+    return tuple(result)
+
+def parse_theme_colors(wb):
+    if not wb.loaded_theme:
+        return {}
+    root = ET.fromstring(wb.loaded_theme)
+    ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    scheme = root.find(".//a:clrScheme", ns)
+    if scheme is None:
+        return {}
+    theme_colors = {}
+    for index, child in enumerate(list(scheme)):
+        color_child = list(child)[0] if len(child) else None
+        if color_child is None:
+            continue
+        tag = color_child.tag.split("}")[-1]
+        val = (
+            color_child.attrib.get("val") if tag == "srgbClr"
+            else color_child.attrib.get("lastClr") if tag == "sysClr"
+            else None
+        )
+        if val and len(val) == 6:
+            theme_colors[index] = tuple(int(val[i:i+2], 16) for i in (0, 2, 4))
+    return theme_colors
+
+def cell_rgb(cell, theme_colors):
+    fill = cell.fill
+    if fill is None:
+        return None
+    color = fill.fgColor
+    if color is None:
+        return None
+    if color.type == "rgb" and color.rgb:
+        val = color.rgb[-6:]
+        try:
+            return tuple(int(val[i:i+2], 16) for i in (0, 2, 4))
+        except Exception:
+            return None
+    if color.type == "theme" and color.theme is not None:
+        base = theme_colors.get(color.theme)
+        if base:
+            return apply_tint(base, color.tint or 0)
+    return None
+
+def task_position_from_rgb(rgb):
+    if rgb is None:
+        return None
+    distances = {p: rgb_distance(rgb, t) for p, t in TASK_COLORS.items()}
+    best = min(distances, key=distances.get)
+    return best if distances[best] <= 45 else None
+
 def parse_codes(value):
     if pd.isna(value):
         return []
@@ -51,24 +184,21 @@ def parse_codes(value):
         if code.strip()
     ]
 
-def calculate_summary(df):
+def calculate_summary(codes_lists):
     all_codes = [
         code
-        for codes in df["Parsed Codes"]
+        for codes in codes_lists
         for code in codes
         if code in CODE_TO_CATEGORY
     ]
 
     total_code_count = len(all_codes)
-
     code_counts = Counter(all_codes)
 
     small_code_rows = []
-
     for category, codes in CODE_MAPPING.items():
         for code in codes:
             count = code_counts.get(code, 0)
-
             small_code_rows.append({
                 "Category": category,
                 "Open Code": code,
@@ -78,16 +208,11 @@ def calculate_summary(df):
 
     small_code_summary = pd.DataFrame(small_code_rows)
 
-    category_counts = Counter(
-        CODE_TO_CATEGORY[code]
-        for code in all_codes
-    )
+    category_counts = Counter(CODE_TO_CATEGORY[code] for code in all_codes)
 
     category_rows = []
-
     for category in CODE_MAPPING:
         count = category_counts.get(category, 0)
-
         category_rows.append({
             "Category": category,
             "Count": count,
@@ -95,64 +220,101 @@ def calculate_summary(df):
         })
 
     category_summary = pd.DataFrame(category_rows)
-
     return category_summary, small_code_summary, total_code_count
 
-excel = pd.ExcelFile(FILE_PATH)
+wb = load_workbook(FILE_PATH)
+theme_colors = parse_theme_colors(wb)
 
-sheets = [
-    sheet
-    for sheet in excel.sheet_names
-    if sheet not in EXCLUDE_SHEETS
-]
+buckets = {
+    "overall":             [],
+    "prompt":              [],
+    "response":            [],
+    "reference":           [],
+    "reference_prompt":    [],
+    "reference_response":  [],
+    "flawed":              [],
+    "flawed_prompt":       [],
+    "flawed_response":     [],
+}
 
-dfs = []
-
-for sheet in sheets:
-    df = pd.read_excel(FILE_PATH, sheet_name=sheet)
-    df.columns = df.columns.astype(str).str.strip()
-
-    if ACTION_COL not in df.columns or OPEN_CODE_COL not in df.columns:
+for ws in wb.worksheets:
+    if ws.title.strip() in {"Summary", "Example", "Color"}:
         continue
 
-    df[ACTION_COL] = df[ACTION_COL].astype(str).str.strip()
-    df = df[df[ACTION_COL].isin(VALID_ACTIONS)].copy()
-    df["Sheet"] = sheet
-    dfs.append(df)
+    parsed = parse_tab_name(ws.title)
+    if parsed is None:
+        continue
 
-data = pd.concat(dfs, ignore_index=True)
-data["Parsed Codes"] = data[OPEN_CODE_COL].apply(parse_codes)
+    _, group = parsed
 
-overall_category, overall_codes, overall_n = calculate_summary(data)
+    headers = [c.value for c in ws[1]]
+    try:
+        action_col_idx = headers.index(ACTION_COL) + 1
+        open_code_col_idx = headers.index(OPEN_CODE_COL) + 1
+    except ValueError:
+        continue
 
-user_data = data[data[ACTION_COL] == "Prompt"].copy()
-user_category, user_codes, user_n = calculate_summary(user_data)
+    for row in range(2, ws.max_row + 1):
+        action = str(ws.cell(row, action_col_idx).value or "").strip()
+        if action not in VALID_ACTIONS:
+            continue
 
-ai_data = data[data[ACTION_COL] == "Response"].copy()
-ai_category, ai_codes, ai_n = calculate_summary(ai_data)
+        open_code_val = ws.cell(row, open_code_col_idx).value
+        codes = parse_codes(open_code_val if open_code_val is not None else "")
+
+        rgb = cell_rgb(ws.cell(row, action_col_idx), theme_colors)
+        position = task_position_from_rgb(rgb)
+        condition = GROUPS[group][position][2] if position is not None else None
+
+        buckets["overall"].append(codes)
+
+        if action == "Prompt":
+            buckets["prompt"].append(codes)
+        else:
+            buckets["response"].append(codes)
+
+        if condition == "Reference":
+            buckets["reference"].append(codes)
+            if action == "Prompt":
+                buckets["reference_prompt"].append(codes)
+            else:
+                buckets["reference_response"].append(codes)
+        elif condition == "Flawed":
+            buckets["flawed"].append(codes)
+            if action == "Prompt":
+                buckets["flawed_prompt"].append(codes)
+            else:
+                buckets["flawed_response"].append(codes)
+
+SECTIONS = [
+    ("Overall",                     "overall"),
+    ("Overall – User (Prompt)",      "prompt"),
+    ("Overall – AI (Response)",      "response"),
+    ("Reference",                   "reference"),
+    ("Reference – User (Prompt)",    "reference_prompt"),
+    ("Reference – AI (Response)",    "reference_response"),
+    ("Flawed",                      "flawed"),
+    ("Flawed – User (Prompt)",       "flawed_prompt"),
+    ("Flawed – AI (Response)",       "flawed_response"),
+]
 
 os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
 
 with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl") as writer:
     sheet_name = "Summary"
-
-    sections = [
-        ("Overall", overall_category, overall_codes, overall_n),
-        ("User (Prompt)", user_category, user_codes, user_n),
-        ("AI (Response)", ai_category, ai_codes, ai_n),
-    ]
-
     start_row = 0
 
-    for title, category_summary, code_summary, n_rows in sections:
+    for title, key in SECTIONS:
+        category_summary, code_summary, n_rows = calculate_summary(buckets[key])
+
         pd.DataFrame({
-            f"{title} - N = {n_rows}": [""]
+            f"{title} – N = {n_rows}": [""]
         }).to_excel(
             writer,
             sheet_name=sheet_name,
             index=False,
             startrow=start_row,
-            startcol=0
+            startcol=0,
         )
 
         table_start = start_row + 2
@@ -162,7 +324,7 @@ with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl") as writer:
             sheet_name=sheet_name,
             index=False,
             startrow=table_start,
-            startcol=0
+            startcol=0,
         )
 
         code_summary.to_excel(
@@ -170,18 +332,13 @@ with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl") as writer:
             sheet_name=sheet_name,
             index=False,
             startrow=table_start,
-            startcol=4
+            startcol=4,
         )
 
-        section_height = max(
-            len(category_summary),
-            len(code_summary)
-        ) + 1
-
-        start_row = table_start + section_height + 1
+        section_height = max(len(category_summary), len(code_summary)) + 1
+        start_row = table_start + section_height + 2
 
     ws = writer.book[sheet_name]
-
     for row in ws.iter_rows():
         for cell in row:
             if cell.column in [3, 8] and isinstance(cell.value, float):
