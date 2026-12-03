@@ -6,8 +6,8 @@ from collections import Counter
 from xml.etree import ElementTree as ET
 from openpyxl import load_workbook
 
-FILE_PATH = "label/Participant.xlsx"
-OUTPUT_PATH = "label/Results.xlsx"
+FILE_PATH = "label/participants/participant_chat.xlsx"
+OUTPUT_PATH = "label/results.xlsx"
 EXCLUDE_SHEETS = ["Example", "Summary"]
 VALID_ACTIONS = ["Prompt", "Response"]
 ACTION_COL = "Action"
@@ -50,48 +50,48 @@ GROUPS = {
     "A1": {
         1: ("Steam",   1, "Reference"),
         2: ("Steam",   2, "Flawed"),
-        3: ("Grocery", 3, "Reference"),
-        4: ("Grocery", 4, "Flawed"),
+        3: ("Instacart", 3, "Reference"),
+        4: ("Instacart", 4, "Flawed"),
     },
     "A2": {
         1: ("Steam",   1, "Flawed"),
         2: ("Steam",   2, "Reference"),
-        3: ("Grocery", 3, "Flawed"),
-        4: ("Grocery", 4, "Reference"),
+        3: ("Instacart", 3, "Flawed"),
+        4: ("Instacart", 4, "Reference"),
     },
     "B1": {
-        1: ("Grocery", 1, "Reference"),
-        2: ("Grocery", 2, "Flawed"),
+        1: ("Instacart", 1, "Reference"),
+        2: ("Instacart", 2, "Flawed"),
         3: ("Steam",   3, "Reference"),
         4: ("Steam",   4, "Flawed"),
     },
     "B2": {
-        1: ("Grocery", 1, "Flawed"),
-        2: ("Grocery", 2, "Reference"),
+        1: ("Instacart", 1, "Flawed"),
+        2: ("Instacart", 2, "Reference"),
         3: ("Steam",   3, "Flawed"),
         4: ("Steam",   4, "Reference"),
     },
     "C1": {
         1: ("Steam",   3, "Reference"),
         2: ("Steam",   4, "Flawed"),
-        3: ("Grocery", 1, "Reference"),
-        4: ("Grocery", 2, "Flawed"),
+        3: ("Instacart", 1, "Reference"),
+        4: ("Instacart", 2, "Flawed"),
     },
     "C2": {
         1: ("Steam",   3, "Flawed"),
         2: ("Steam",   4, "Reference"),
-        3: ("Grocery", 1, "Flawed"),
-        4: ("Grocery", 2, "Reference"),
+        3: ("Instacart", 1, "Flawed"),
+        4: ("Instacart", 2, "Reference"),
     },
     "D1": {
-        1: ("Grocery", 3, "Reference"),
-        2: ("Grocery", 4, "Flawed"),
+        1: ("Instacart", 3, "Reference"),
+        2: ("Instacart", 4, "Flawed"),
         3: ("Steam",   1, "Reference"),
         4: ("Steam",   2, "Flawed"),
     },
     "D2": {
-        1: ("Grocery", 3, "Flawed"),
-        2: ("Grocery", 4, "Reference"),
+        1: ("Instacart", 3, "Flawed"),
+        2: ("Instacart", 4, "Reference"),
         3: ("Steam",   1, "Flawed"),
         4: ("Steam",   2, "Reference"),
     },
@@ -237,6 +237,9 @@ buckets = {
     "flawed_response":     [],
 }
 
+sens_all  = {"all": [], "reference": [], "flawed": []}
+sens_main = {"all": [], "reference": [], "flawed": []}
+
 for ws in wb.worksheets:
     if ws.title.strip() in {"Summary", "Example", "Color"}:
         continue
@@ -260,11 +263,20 @@ for ws in wb.worksheets:
             continue
 
         open_code_val = ws.cell(row, open_code_col_idx).value
-        codes = parse_codes(open_code_val if open_code_val is not None else "")
-
+        # Main label only: the first listed open code (consistent with
+        # task_trajectories.py / calculate_color.py); secondary codes are ignored.
+        all_codes_row = parse_codes(open_code_val if open_code_val is not None else "")
+        codes = all_codes_row[:1]
         rgb = cell_rgb(ws.cell(row, action_col_idx), theme_colors)
         position = task_position_from_rgb(rgb)
         condition = GROUPS[group][position][2] if position is not None else None
+
+        if action == "Prompt":
+            # Complete version: every code on the prompt is counted.
+            for key in ["all", condition.lower() if condition else None]:
+                if key:
+                    sens_all[key].append(all_codes_row)
+                    sens_main[key].append(codes)
 
         buckets["overall"].append(codes)
 
@@ -287,15 +299,15 @@ for ws in wb.worksheets:
                 buckets["flawed_response"].append(codes)
 
 SECTIONS = [
-    ("Overall",                     "overall"),
-    ("Overall – User (Prompt)",      "prompt"),
-    ("Overall – AI (Response)",      "response"),
-    ("Reference",                   "reference"),
-    ("Reference – User (Prompt)",    "reference_prompt"),
-    ("Reference – AI (Response)",    "reference_response"),
-    ("Flawed",                      "flawed"),
-    ("Flawed – User (Prompt)",       "flawed_prompt"),
-    ("Flawed – AI (Response)",       "flawed_response"),
+    ("All",                "overall"),
+    ("User",               "prompt"),
+    ("AI",                 "response"),
+    ("Reference - All",    "reference"),
+    ("Reference - User",   "reference_prompt"),
+    ("Reference - AI",     "reference_response"),
+    ("Flawed - All",       "flawed"),
+    ("Flawed - User",      "flawed_prompt"),
+    ("Flawed - AI",        "flawed_response"),
 ]
 
 os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
@@ -308,7 +320,7 @@ with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl") as writer:
         category_summary, code_summary, n_rows = calculate_summary(buckets[key])
 
         pd.DataFrame({
-            f"{title} – N = {n_rows}": [""]
+            f"{title} - {n_rows}": [""]
         }).to_excel(
             writer,
             sheet_name=sheet_name,
@@ -343,5 +355,40 @@ with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl") as writer:
         for cell in row:
             if cell.column in [3, 8] and isinstance(cell.value, float):
                 cell.number_format = "0.00%"
+
+# Complete sheet: participant prompts only, main label vs. all labels (complements Summary)
+def sens_sheet():
+    rows = []
+    for cond_key, cond_name in [("all", "User"), ("reference", "Reference - User"), ("flawed", "Flawed - User")]:
+        n_prompts = sum(1 for c in sens_all[cond_key] if any(x in CODE_TO_CATEGORY for x in c))
+        n_multi = sum(1 for c in sens_all[cond_key] if sum(x in CODE_TO_CATEGORY for x in c) > 1)
+        cat_m, code_m, tot_m = calculate_summary(sens_main[cond_key])
+        cat_a, code_a, tot_a = calculate_summary(sens_all[cond_key])
+        rows.append((cond_name, n_prompts, n_multi, tot_m, tot_a, cat_m, cat_a, code_m, code_a))
+    return rows
+
+with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl", mode="a", if_sheet_exists="overlay") as writer:
+    start = 0
+    for cond_name, n_prompts, n_multi, tot_m, tot_a, cat_m, cat_a, code_m, code_a in sens_sheet():
+        pd.DataFrame({f"{cond_name} - {n_prompts} (multi-code: {n_multi})": [""]}).to_excel(
+            writer, sheet_name="Complete (All Labels)", index=False, startrow=start)
+        cats = cat_m[["Category"]].copy()
+        cats["Main N"] = cat_m["Count"]; cats["Main %"] = cat_m["Percent"]
+        cats["All-label N"] = cat_a["Count"]; cats["All-label %"] = cat_a["Percent"]
+        cats = cats[cats["Category"] != "Agent Behavior"]
+        cats.loc[len(cats)] = ["Total", tot_m, 1.0, tot_a, 1.0]
+        cats.to_excel(writer, sheet_name="Complete (All Labels)", index=False, startrow=start + 2)
+        codes = code_m[["Category", "Open Code"]].copy()
+        codes["Main N"] = code_m["Count"]; codes["Main %"] = code_m["Percent"]
+        codes["All-label N"] = code_a["Count"]; codes["All-label %"] = code_a["Percent"]
+        codes = codes[codes["Category"] != "Agent Behavior"]
+        codes.loc[len(codes)] = ["Total", "", tot_m, 1.0, tot_a, 1.0]
+        codes.to_excel(writer, sheet_name="Complete (All Labels)", index=False, startrow=start + 2, startcol=6)
+        start += len(codes) + 5
+    ws = writer.book["Complete (All Labels)"]
+    for row in ws.iter_rows():
+        for cell in row:
+            if isinstance(cell.value, float):
+                cell.number_format = "0.0%"
 
 print(f"Saved to: {OUTPUT_PATH}")

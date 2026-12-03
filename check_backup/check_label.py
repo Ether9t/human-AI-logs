@@ -8,8 +8,8 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment
 
 
-FILE_PATH = "label/Participant.xlsx"
-OUTPUT_PATH = "label/Label_Check.xlsx"
+FILE_PATH = "label/participants/participant_chat.xlsx"
+OUTPUT_PATH = "label/label_check.xlsx"
 
 EXCLUDE_SHEETS = [
     "Example",
@@ -1082,7 +1082,7 @@ except PermissionError:
     )
 
     print(
-        "Close Label_Check.xlsx "
+        "Close label_check.xlsx "
         "in Excel and run the "
         "script again."
     )

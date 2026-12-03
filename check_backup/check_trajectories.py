@@ -10,8 +10,8 @@ from openpyxl.styles import Alignment
 from openpyxl.styles.colors import COLOR_INDEX
 
 
-FILE_PATH = "label/Participant.xlsx"
-OUTPUT_PATH = "label/Trajectory_Check.xlsx"
+FILE_PATH = "label/participants/participant_chat.xlsx"
+OUTPUT_PATH = "label/trajectory_check.xlsx"
 
 EXCLUDE_SHEETS = [
     "Example",
@@ -924,7 +924,7 @@ except PermissionError:
     )
 
     print(
-        "Close Trajectory_Check.xlsx "
+        "Close trajectory_check.xlsx "
         "in Excel and run the script again."
     )
 

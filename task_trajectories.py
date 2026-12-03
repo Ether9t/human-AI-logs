@@ -4,11 +4,10 @@ from collections import Counter, defaultdict
 from xml.etree import ElementTree as ET
 from openpyxl import load_workbook, Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
-from openpyxl.formatting.rule import FormulaRule
 from openpyxl.utils import get_column_letter
 
-INPUT_FILE  = "label/Participant.xlsx"
-OUTPUT_FILE = "label/Trajectory_Analysis.xlsx"
+INPUT_FILE  = "label/participants/participant_chat.xlsx"
+OUTPUT_FILE = "label/trajectory_analysis.xlsx"
 
 ROW_FILLS = {
     "red":    PatternFill(fill_type="solid", fgColor="F4CCCC"),
@@ -47,20 +46,20 @@ EVALUATION  = {"V", "C"}
 
 GROUPS = {
     "A1": {1: ("Steam",   1, "Reference"), 2: ("Steam",   2, "Flawed"),
-           3: ("Grocery", 3, "Reference"), 4: ("Grocery", 4, "Flawed")},
+           3: ("Instacart", 3, "Reference"), 4: ("Instacart", 4, "Flawed")},
     "A2": {1: ("Steam",   1, "Flawed"),   2: ("Steam",   2, "Reference"),
-           3: ("Grocery", 3, "Flawed"),   4: ("Grocery", 4, "Reference")},
-    "B1": {1: ("Grocery", 1, "Reference"), 2: ("Grocery", 2, "Flawed"),
+           3: ("Instacart", 3, "Flawed"),   4: ("Instacart", 4, "Reference")},
+    "B1": {1: ("Instacart", 1, "Reference"), 2: ("Instacart", 2, "Flawed"),
            3: ("Steam",   3, "Reference"), 4: ("Steam",   4, "Flawed")},
-    "B2": {1: ("Grocery", 1, "Flawed"),   2: ("Grocery", 2, "Reference"),
+    "B2": {1: ("Instacart", 1, "Flawed"),   2: ("Instacart", 2, "Reference"),
            3: ("Steam",   3, "Flawed"),   4: ("Steam",   4, "Reference")},
     "C1": {1: ("Steam",   3, "Reference"), 2: ("Steam",   4, "Flawed"),
-           3: ("Grocery", 1, "Reference"), 4: ("Grocery", 2, "Flawed")},
+           3: ("Instacart", 1, "Reference"), 4: ("Instacart", 2, "Flawed")},
     "C2": {1: ("Steam",   3, "Flawed"),   2: ("Steam",   4, "Reference"),
-           3: ("Grocery", 1, "Flawed"),   4: ("Grocery", 2, "Reference")},
-    "D1": {1: ("Grocery", 3, "Reference"), 2: ("Grocery", 4, "Flawed"),
+           3: ("Instacart", 1, "Flawed"),   4: ("Instacart", 2, "Reference")},
+    "D1": {1: ("Instacart", 3, "Reference"), 2: ("Instacart", 4, "Flawed"),
            3: ("Steam",   1, "Reference"), 4: ("Steam",   2, "Flawed")},
-    "D2": {1: ("Grocery", 3, "Flawed"),   2: ("Grocery", 4, "Reference"),
+    "D2": {1: ("Instacart", 3, "Flawed"),   2: ("Instacart", 4, "Reference"),
            3: ("Steam",   1, "Flawed"),   4: ("Steam",   2, "Reference")},
 }
 
@@ -226,6 +225,7 @@ theme_colors = parse_theme_colors(wb)
 
 records           = []
 all_flawed_records = []
+all_reference_records = []
 
 for ws in wb.worksheets:
     if normalize_text(ws.title) in EXCLUDE_SHEETS:
@@ -257,8 +257,7 @@ for ws in wb.worksheets:
         raw_seq       = task_sequences[position]
         collapsed_seq = collapse_sequence(raw_seq)
         if position not in detected_positions:
-            if condition == "Flawed":
-                all_flawed_records.append({
+            {"Flawed": all_flawed_records, "Reference": all_reference_records}[condition].append({
                     "Participant":        participant,
                     "Participant_Number": participant_num,
                     "Group":              group,
@@ -286,11 +285,11 @@ for ws in wb.worksheets:
             "Collapsed_Sequence": " -> ".join(collapsed_seq),
         }
         records.append(record)
-        if condition == "Flawed":
-            all_flawed_records.append(record)
+        {"Flawed": all_flawed_records, "Reference": all_reference_records}[condition].append(record)
 
 records.sort(key=lambda x: (x["Participant_Number"], x["Position"]))
 all_flawed_records.sort(key=lambda x: (x["Participant_Number"], x["Position"]))
+all_reference_records.sort(key=lambda x: (x["Participant_Number"], x["Position"]))
 
 condition_counts    = defaultdict(lambda: {"Reference": 0, "Flawed": 0})
 no_ai_counts        = {"Reference": 0, "Flawed": 0}
@@ -324,37 +323,25 @@ out.remove(out.active)
 
 header_fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
 
-ws_flawed = out.create_sheet("Flawed Manual Coding")
-ws_flawed.append([
-    "Participant", "Group", "Position", "Dataset", "Error Type",
-    "Trajectory", "Collapsed Sequence",
-    "Detection", "Accuracy", "Confidence",
-])
-for r in all_flawed_records:
-    ws_flawed.append([
-        r["Participant"], r["Group"], r["Position"], r["Dataset"],
-        r["Error_Type"], r["Trajectory"],
-        r["Collapsed_Sequence"], "", "", "",
+# Trajectory per episode (Flawed and Reference). Manually collected outcomes (detection,
+# accuracy, confidence, who surfaced first) live in label/participants/participant_results.xlsx
+# and are never written by this script.
+for sheet_name, sheet_records in (("Flawed Trajectories", all_flawed_records),
+                                  ("Reference Trajectories", all_reference_records)):
+    ws_traj = out.create_sheet(sheet_name)
+    ws_traj.append([
+        "Participant", "Group", "Position", "Dataset", "Error Type",
+        "Trajectory", "Collapsed Sequence",
     ])
-    if r["Trajectory"] == "No AI Interaction":
-        for col in range(1, 11):
-            ws_flawed.cell(ws_flawed.max_row, col).fill = ROW_FILLS["red"]
-
-last_row   = ws_flawed.max_row
-data_range = f"A2:J{last_row}"
-
-ws_flawed.conditional_formatting.add(
-    data_range,
-    FormulaRule(formula=['AND($H2<>"",$I2<>"")'], fill=ROW_FILLS["green"]),
-)
-ws_flawed.conditional_formatting.add(
-    data_range,
-    FormulaRule(formula=['AND($H2<>"",$I2="")'],  fill=ROW_FILLS["yellow"]),
-)
-ws_flawed.conditional_formatting.add(
-    data_range,
-    FormulaRule(formula=['AND($H2="",$I2<>"")'],  fill=ROW_FILLS["orange"]),
-)
+    for r in sheet_records:
+        ws_traj.append([
+            r["Participant"], r["Group"], r["Position"], r["Dataset"],
+            r["Error_Type"] if r["Condition"] == "Flawed" else "",
+            r["Trajectory"], r["Collapsed_Sequence"],
+        ])
+        if r["Trajectory"] == "No AI Interaction":
+            for col in range(1, 8):
+                ws_traj.cell(ws_traj.max_row, col).fill = ROW_FILLS["red"]
 
 ws_counts = out.create_sheet("Trajectory Counts")
 ws_counts.append([

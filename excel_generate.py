@@ -671,7 +671,7 @@ def get_task_folders(p_folder):
 def export_p_folder(p_folder):
     output_path = (
         OUTPUT
-        / f"{p_folder.name}.xlsx"
+        / f"{p_folder.name.lower()}.xlsx"
     )
 
     task_folders = get_task_folders(

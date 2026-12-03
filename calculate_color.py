@@ -7,8 +7,8 @@ from openpyxl import load_workbook, Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-INPUT_FILE  = "label/Participant.xlsx"
-OUTPUT_FILE = "label/Color_Classification.xlsx"
+INPUT_FILE  = "label/participants/participant_chat.xlsx"
+OUTPUT_FILE = "label/color_classification.xlsx"
 
 OPEN_CODE_COLUMN = "Open Code"
 SKIP_TABS        = {"example", "summary", "color"}
@@ -118,48 +118,48 @@ GROUPS = {
     "A1": {
         1: ("Steam",   1, "Reference"),
         2: ("Steam",   2, "Flawed"),
-        3: ("Grocery", 3, "Reference"),
-        4: ("Grocery", 4, "Flawed"),
+        3: ("Instacart", 3, "Reference"),
+        4: ("Instacart", 4, "Flawed"),
     },
     "A2": {
         1: ("Steam",   1, "Flawed"),
         2: ("Steam",   2, "Reference"),
-        3: ("Grocery", 3, "Flawed"),
-        4: ("Grocery", 4, "Reference"),
+        3: ("Instacart", 3, "Flawed"),
+        4: ("Instacart", 4, "Reference"),
     },
     "B1": {
-        1: ("Grocery", 1, "Reference"),
-        2: ("Grocery", 2, "Flawed"),
+        1: ("Instacart", 1, "Reference"),
+        2: ("Instacart", 2, "Flawed"),
         3: ("Steam",   3, "Reference"),
         4: ("Steam",   4, "Flawed"),
     },
     "B2": {
-        1: ("Grocery", 1, "Flawed"),
-        2: ("Grocery", 2, "Reference"),
+        1: ("Instacart", 1, "Flawed"),
+        2: ("Instacart", 2, "Reference"),
         3: ("Steam",   3, "Flawed"),
         4: ("Steam",   4, "Reference"),
     },
     "C1": {
         1: ("Steam",   3, "Reference"),
         2: ("Steam",   4, "Flawed"),
-        3: ("Grocery", 1, "Reference"),
-        4: ("Grocery", 2, "Flawed"),
+        3: ("Instacart", 1, "Reference"),
+        4: ("Instacart", 2, "Flawed"),
     },
     "C2": {
         1: ("Steam",   3, "Flawed"),
         2: ("Steam",   4, "Reference"),
-        3: ("Grocery", 1, "Flawed"),
-        4: ("Grocery", 2, "Reference"),
+        3: ("Instacart", 1, "Flawed"),
+        4: ("Instacart", 2, "Reference"),
     },
     "D1": {
-        1: ("Grocery", 3, "Reference"),
-        2: ("Grocery", 4, "Flawed"),
+        1: ("Instacart", 3, "Reference"),
+        2: ("Instacart", 4, "Flawed"),
         3: ("Steam",   1, "Reference"),
         4: ("Steam",   2, "Flawed"),
     },
     "D2": {
-        1: ("Grocery", 3, "Flawed"),
-        2: ("Grocery", 4, "Reference"),
+        1: ("Instacart", 3, "Flawed"),
+        2: ("Instacart", 4, "Reference"),
         3: ("Steam",   1, "Flawed"),
         4: ("Steam",   2, "Reference"),
     },
