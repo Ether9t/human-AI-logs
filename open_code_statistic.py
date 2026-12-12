@@ -1,13 +1,13 @@
 import os
 import re
 import math
-import pandas as pd
 from collections import Counter
 from xml.etree import ElementTree as ET
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 FILE_PATH = "label/participants/participant_chat.xlsx"
-OUTPUT_PATH = "label/results.xlsx"
+OUTPUT_PATH = "label/open_code_statistics.xlsx"
 EXCLUDE_SHEETS = ["Example", "Summary"]
 VALID_ACTIONS = ["Prompt", "Response"]
 ACTION_COL = "Action"
@@ -176,7 +176,7 @@ def task_position_from_rgb(rgb):
     return best if distances[best] <= 45 else None
 
 def parse_codes(value):
-    if pd.isna(value):
+    if value is None or (isinstance(value, float) and value != value):
         return []
     return [
         code.strip()
@@ -206,8 +206,6 @@ def calculate_summary(codes_lists):
                 "Percent": count / total_code_count if total_code_count > 0 else 0,
             })
 
-    small_code_summary = pd.DataFrame(small_code_rows)
-
     category_counts = Counter(CODE_TO_CATEGORY[code] for code in all_codes)
 
     category_rows = []
@@ -219,8 +217,7 @@ def calculate_summary(codes_lists):
             "Percent": count / total_code_count if total_code_count > 0 else 0,
         })
 
-    category_summary = pd.DataFrame(category_rows)
-    return category_summary, small_code_summary, total_code_count
+    return category_rows, small_code_rows, total_code_count
 
 wb = load_workbook(FILE_PATH)
 theme_colors = parse_theme_colors(wb)
@@ -264,7 +261,7 @@ for ws in wb.worksheets:
 
         open_code_val = ws.cell(row, open_code_col_idx).value
         # Main label only: the first listed open code (consistent with
-        # task_trajectories.py / calculate_color.py); secondary codes are ignored.
+        # trajectory_statistics.py); secondary codes are ignored.
         all_codes_row = parse_codes(open_code_val if open_code_val is not None else "")
         codes = all_codes_row[:1]
         rgb = cell_rgb(ws.cell(row, action_col_idx), theme_colors)
@@ -310,85 +307,112 @@ SECTIONS = [
     ("Flawed - AI",        "flawed_response"),
 ]
 
+# ---- One sheet: every block has the main label (first code) and, for user prompts, all labels ----
+# Background colour = scope (all / Reference / Flawed); title and header colour = who (all / user / AI).
+SCOPE_FILL = {"All": "EEEEEE", "Reference": "E6F4EA", "Flawed": "FCE8E6"}
+WHO_FILL = {"All": "E0E0E0", "User": "D2E3FC", "AI": "E4DDF7"}
+# (title, scope, who, main-label bucket, all-label bucket or None)
+SECTIONS = [
+    ("All",              "All",       "All",  "overall",            None),
+    ("User",             "All",       "User", "prompt",             "all"),
+    ("AI",               "All",       "AI",   "response",           None),
+    ("Reference - All",  "Reference", "All",  "reference",          None),
+    ("Reference - User", "Reference", "User", "reference_prompt",   "reference"),
+    ("Reference - AI",   "Reference", "AI",   "reference_response", None),
+    ("Flawed - All",     "Flawed",    "All",  "flawed",             None),
+    ("Flawed - User",    "Flawed",    "User", "flawed_prompt",      "flawed"),
+    ("Flawed - AI",      "Flawed",    "AI",   "flawed_response",    None),
+]
+USER_CATEGORIES = [c for c in CODE_MAPPING if c != "Agent Behavior"]
+THIN = Side(style="thin", color="D9D9D9")
+BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+
+
+def fill(hex_color):
+    return PatternFill("solid", fgColor=hex_color)
+
+
+def keep(who, category):
+    """Which categories appear in a block: user blocks have no agent codes and AI blocks no user codes."""
+    if who == "User":
+        return category in USER_CATEGORIES
+    if who == "AI":
+        return category == "Agent Behavior"
+    return True
+
+
+def write_block(ws, row, title, scope, who, main_codes, all_codes):
+    cat_m, code_m, tot_m = calculate_summary(main_codes)
+    if all_codes is not None:
+        cat_a, code_a, tot_a = calculate_summary(all_codes)
+        n_prompts = sum(1 for c in all_codes if any(x in CODE_TO_CATEGORY for x in c))
+        n_multi = sum(1 for c in all_codes if sum(x in CODE_TO_CATEGORY for x in c) > 1)
+        heading = f"{title} - {n_prompts} prompts (multi-code: {n_multi})"
+    else:
+        cat_a = code_a = None
+        tot_a = None
+        heading = f"{title} - {tot_m}"
+
+    headers_left = ["Category", "Main N", "Main %"] + (["All-label N", "All-label %"] if all_codes is not None else [])
+    headers_right = ["Category", "Open Code", "Main N", "Main %"] + (["All-label N", "All-label %"] if all_codes is not None else [])
+    LEFT, RIGHT = 1, 7   # first column of the category table and of the open-code table
+    last_col = RIGHT + len(headers_right) - 1
+
+    left_rows = []
+    for i, r in enumerate(cat_m):
+        if keep(who, r["Category"]):
+            vals = [r["Category"], r["Count"], float(r["Percent"])]
+            if all_codes is not None:
+                vals += [cat_a[i]["Count"], float(cat_a[i]["Percent"])]
+            left_rows.append(vals)
+    left_rows.append(["Total", tot_m, 1.0] + ([tot_a, 1.0] if all_codes is not None else []))
+
+    right_rows = []
+    for i, r in enumerate(code_m):
+        if keep(who, r["Category"]):
+            vals = [r["Category"], r["Open Code"], r["Count"], float(r["Percent"])]
+            if all_codes is not None:
+                vals += [code_a[i]["Count"], float(code_a[i]["Percent"])]
+            right_rows.append(vals)
+    right_rows.append(["Total", "", tot_m, 1.0] + ([tot_a, 1.0] if all_codes is not None else []))
+
+    height = max(len(left_rows), len(right_rows))
+    # background of the whole block = scope colour
+    for r in range(row, row + height + 2):
+        for c in range(1, last_col + 1):
+            ws.cell(r, c).fill = fill(SCOPE_FILL[scope])
+    # title row and header row = who colour
+    ws.cell(row, 1, heading).font = Font(bold=True, size=12)
+    for c in range(1, last_col + 1):
+        ws.cell(row, c).fill = fill(WHO_FILL[who])
+    for start, headers in ((LEFT, headers_left), (RIGHT, headers_right)):
+        for j, h in enumerate(headers):
+            cell = ws.cell(row + 1, start + j, h)
+            cell.font = Font(bold=True)
+            cell.fill = fill(WHO_FILL[who])
+            cell.border = BORDER
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+    for start, rows_ in ((LEFT, left_rows), (RIGHT, right_rows)):
+        for k, vals in enumerate(rows_):
+            for j, v in enumerate(vals):
+                cell = ws.cell(row + 2 + k, start + j, v)
+                cell.border = BORDER
+                if isinstance(v, float):
+                    cell.number_format = "0.0%"
+                if vals[0] == "Total":
+                    cell.font = Font(bold=True)
+    return row + height + 4
+
+
 os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+out = Workbook()
+ws = out.active
+ws.title = "Open Code Statistics"
+row = 1
+for title, scope, who, main_key, all_key in SECTIONS:
+    row = write_block(ws, row, title, scope, who, buckets[main_key], sens_all[all_key] if all_key else None)
 
-with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl") as writer:
-    sheet_name = "Summary"
-    start_row = 0
-
-    for title, key in SECTIONS:
-        category_summary, code_summary, n_rows = calculate_summary(buckets[key])
-
-        pd.DataFrame({
-            f"{title} - {n_rows}": [""]
-        }).to_excel(
-            writer,
-            sheet_name=sheet_name,
-            index=False,
-            startrow=start_row,
-            startcol=0,
-        )
-
-        table_start = start_row + 2
-
-        category_summary.to_excel(
-            writer,
-            sheet_name=sheet_name,
-            index=False,
-            startrow=table_start,
-            startcol=0,
-        )
-
-        code_summary.to_excel(
-            writer,
-            sheet_name=sheet_name,
-            index=False,
-            startrow=table_start,
-            startcol=4,
-        )
-
-        section_height = max(len(category_summary), len(code_summary)) + 1
-        start_row = table_start + section_height + 2
-
-    ws = writer.book[sheet_name]
-    for row in ws.iter_rows():
-        for cell in row:
-            if cell.column in [3, 8] and isinstance(cell.value, float):
-                cell.number_format = "0.00%"
-
-# Complete sheet: participant prompts only, main label vs. all labels (complements Summary)
-def sens_sheet():
-    rows = []
-    for cond_key, cond_name in [("all", "User"), ("reference", "Reference - User"), ("flawed", "Flawed - User")]:
-        n_prompts = sum(1 for c in sens_all[cond_key] if any(x in CODE_TO_CATEGORY for x in c))
-        n_multi = sum(1 for c in sens_all[cond_key] if sum(x in CODE_TO_CATEGORY for x in c) > 1)
-        cat_m, code_m, tot_m = calculate_summary(sens_main[cond_key])
-        cat_a, code_a, tot_a = calculate_summary(sens_all[cond_key])
-        rows.append((cond_name, n_prompts, n_multi, tot_m, tot_a, cat_m, cat_a, code_m, code_a))
-    return rows
-
-with pd.ExcelWriter(OUTPUT_PATH, engine="openpyxl", mode="a", if_sheet_exists="overlay") as writer:
-    start = 0
-    for cond_name, n_prompts, n_multi, tot_m, tot_a, cat_m, cat_a, code_m, code_a in sens_sheet():
-        pd.DataFrame({f"{cond_name} - {n_prompts} (multi-code: {n_multi})": [""]}).to_excel(
-            writer, sheet_name="Complete (All Labels)", index=False, startrow=start)
-        cats = cat_m[["Category"]].copy()
-        cats["Main N"] = cat_m["Count"]; cats["Main %"] = cat_m["Percent"]
-        cats["All-label N"] = cat_a["Count"]; cats["All-label %"] = cat_a["Percent"]
-        cats = cats[cats["Category"] != "Agent Behavior"]
-        cats.loc[len(cats)] = ["Total", tot_m, 1.0, tot_a, 1.0]
-        cats.to_excel(writer, sheet_name="Complete (All Labels)", index=False, startrow=start + 2)
-        codes = code_m[["Category", "Open Code"]].copy()
-        codes["Main N"] = code_m["Count"]; codes["Main %"] = code_m["Percent"]
-        codes["All-label N"] = code_a["Count"]; codes["All-label %"] = code_a["Percent"]
-        codes = codes[codes["Category"] != "Agent Behavior"]
-        codes.loc[len(codes)] = ["Total", "", tot_m, 1.0, tot_a, 1.0]
-        codes.to_excel(writer, sheet_name="Complete (All Labels)", index=False, startrow=start + 2, startcol=6)
-        start += len(codes) + 5
-    ws = writer.book["Complete (All Labels)"]
-    for row in ws.iter_rows():
-        for cell in row:
-            if isinstance(cell.value, float):
-                cell.number_format = "0.0%"
-
-print(f"Saved to: {OUTPUT_PATH}")
+for col, width in zip("ABCDEFGHIJKL", (22, 11, 11, 12, 12, 4, 20, 34, 11, 11, 12, 12)):
+    ws.column_dimensions[col].width = width
+out.save(OUTPUT_PATH)
+print(f"Saved: {OUTPUT_PATH}")
