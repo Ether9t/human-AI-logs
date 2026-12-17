@@ -17,6 +17,7 @@ CODE_MAPPING = {
     "Information Seeking": [
         "Requesting direct answer",
         "Requesting information",
+        "Accepting a proposed action",
     ],
     "Understanding": [
         "Requesting clarification",
