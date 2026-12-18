@@ -116,7 +116,7 @@
 <section id="analysis">
   <h2>Analysis</h2>
   <p class="desc">Charts are built from the Full tab (96 tasks). <span style="color:#3aa65c;font-weight:700">Green = Reference</span>, <span style="color:#e8574d;font-weight:700">Red = Flawed</span>. Hover a dot for details.</p>
-  <p class="desc">Flawed episodes by outcome (D = issue surfaced, A = correct final answer): <span style="color:#e8574d;font-weight:700">Red = 0D 0A, missed and wrong</span>, <span style="color:#f5b041;font-weight:700">Orange = 1D 0A, detected but wrong</span>, <span style="color:#3aa65c;font-weight:700">Green = 1D 1A, detected and correct</span>, <span style="color:#d6579b;font-weight:700">Pink = 0D 1A, missed but correct</span>.</p>
+  <p class="desc">Flawed episodes by outcome (D = issue surfaced, A = correct final answer): <span style="color:#e8574d;font-weight:700">Red = 0D 0A, missed and wrong</span>, <span style="color:#f5b041;font-weight:700">Orange = 1D 0A, detected but wrong</span> (<span style="color:#c9a227;font-weight:700">light yellow = not realized</span>), <span style="color:#3aa65c;font-weight:700">Green = 1D 1A, detected and correct</span>, <span style="color:#d6579b;font-weight:700">Pink = 0D 1A, missed but correct</span>.</p>
 
   <h3>Mean and range by condition</h3>
   <div class="legend"><span><i style="background:#3aa65c"></i>Reference</span><span><i style="background:#e8574d"></i>Flawed</span><span style="color:#80868b">dot = mean, bar = lowest to highest</span></div>
@@ -133,13 +133,13 @@
   <h3>Detection and accuracy by error type</h3>
   <div class="wrap" style="max-width:620px"><table id="err-t" class="tbl-plain"></table></div>
 
-  <h3>Compare the four outcome groups within Flawed</h3>
+  <h3>Compare the outcome groups within Flawed</h3>
   <p class="desc">D = detection (issue surfaced), A = accuracy (correct final answer). <b>0D 1A has a single episode</b>, so treat it as a case study, not a group mean.</p>
   <div class="legend" id="grp-legend"></div>
   <div class="half"><div class="chart" id="grp-range"></div></div>
 
   <h3>Outcome groups across task types (Flawed only)</h3>
-  <p class="desc">T1 to T4 with Steam and Instacart combined. Each task type is split by the four outcome groups.</p>
+  <p class="desc">T1 to T4 with Steam and Instacart combined. Each task type is split by the outcome groups.</p>
   <div class="bar"><label>Rating <select id="to-var"></select></label></div>
   <div class="legend" id="to-legend"></div>
   <div class="half"><div class="chart" id="to-range"></div></div>
@@ -163,7 +163,7 @@
   <div class="half"><div class="chart" id="time-seq"></div></div>
 
   <h3>When the issue surfaced</h3>
-  <div class="legend"><span><i style="background:#FCE8A6;border-radius:2px"></i>information</span><span><i style="background:#CFE2F3;border-radius:2px"></i>understand</span><span><i style="background:#D9EAD3;border-radius:2px"></i>verify</span><span><i style="background:#F9CB9C;border-radius:2px"></i>challenge</span><span><i style="background:#fff;border:1px solid #ccc;border-radius:2px"></i>not coded</span><span><i style="background:#fff;border:3px solid #3b82f6;width:10px;height:10px;border-radius:2px"></i>surfaced by the participant</span><span><svg width="26" height="14" style="vertical-align:-2px;margin-right:6px"><line x1="0" x2="26" y1="5" y2="5" stroke="#9b8cf0" stroke-width="3"/><path d="M13 6 L8 13 L18 13 Z" fill="#9b8cf0"/></svg>surfaced by the AI</span><span><svg width="26" height="14" style="vertical-align:-2px;margin-right:6px"><line x1="0" x2="26" y1="5" y2="5" stroke="#9b8cf0" stroke-width="1.5"/><path d="M13 5.5 L9.5 12 L16.5 12 Z" fill="#9b8cf0"/></svg>the AI corrects the result</span><span><svg width="14" height="14" style="vertical-align:-2px;margin-right:6px"><circle cx="7" cy="7" r="4" fill="#3b82f6" stroke="#fff"/></svg>participant realized the issue</span></div>
+  <div class="legend"><span><i style="background:#FCE8A6;border-radius:2px"></i>information</span><span><i style="background:#CFE2F3;border-radius:2px"></i>understand</span><span><i style="background:#D9EAD3;border-radius:2px"></i>verify</span><span><i style="background:#F9CB9C;border-radius:2px"></i>challenge</span><span><i style="background:#fff;border:1px solid #ccc;border-radius:2px"></i>not coded</span><span><i style="background:#fff;border:3px solid #3b82f6;width:10px;height:10px;border-radius:2px"></i>surfaced by the participant</span><span><svg width="26" height="14" style="vertical-align:-2px;margin-right:6px"><line x1="0" x2="26" y1="5" y2="5" stroke="#9b8cf0" stroke-width="3"/><path d="M13 6 L8 13 L18 13 Z" fill="#9b8cf0"/></svg>surfaced by the AI</span><span><svg width="26" height="14" style="vertical-align:-2px;margin-right:6px"><path d="M13 12 L8 3 L18 3 Z" fill="none" stroke="#9b8cf0" stroke-width="1.8" stroke-linejoin="round"/></svg>the AI corrects the result</span><span><svg width="14" height="14" style="vertical-align:-2px;margin-right:6px"><circle cx="7" cy="7" r="4" fill="#3b82f6" stroke="#fff"/></svg>participant realized the issue</span></div>
   <div class="chart" id="det-chart"></div>
 
   <h3>Participant trajectories</h3>
@@ -357,9 +357,15 @@ function drawScatter(host, o) {
 
 // ---- four outcome groups within Flawed ----
 (function () {
+  // realized = the participant surfaced it first, or the realize check marks the AI-surfaced episode
+  const rzSet = new Set(DATA.det.rows.filter(r => r[idx(DATA.det, "Realize At Turn")] !== "").map(r => r[0] + "|" + Number(r[1])));
+  const humanSet = new Set(DATA.flaw.rows.filter(r => r[idx(DATA.flaw, "First")] === "Human").map(r => r[idx(DATA.flaw, "Participant")] + "|" + Number(r[idx(DATA.flaw, "Position")])));
+  const isRz = window.isRealized = t => humanSet.has(t.P + "|" + t.pos) || rzSet.has(t.P + "|" + t.pos);
   const G = window.OUTCOME_G = [
     { label: "Missed, wrong", code: "0D 0A", c: "#e8574d", arr: flw.filter(t => t.Detection === 0 && t.Accuracy === 0) },
     { label: "Detected, wrong", code: "1D 0A", c: "#f5b041", arr: flw.filter(t => t.Detection === 1 && t.Accuracy === 0) },
+    { label: "Detected, wrong, realized", code: "1D 0A", c: "#e0b000", arr: flw.filter(t => t.Detection === 1 && t.Accuracy === 0 && isRz(t)) },
+    { label: "Detected, wrong, not realized", code: "1D 0A", c: "#f7dc6f", arr: flw.filter(t => t.Detection === 1 && t.Accuracy === 0 && !isRz(t)) },
     { label: "Detected, correct", code: "1D 1A", c: "#3aa65c", arr: flw.filter(t => t.Detection === 1 && t.Accuracy === 1) },
     { label: "Missed, correct (special case)", code: "0D 1A", c: "#d6579b", arr: flw.filter(t => t.Detection === 0 && t.Accuracy === 1) },
   ];
@@ -368,14 +374,14 @@ function drawScatter(host, o) {
 
   // mean + range chart
   (function () {
-    const W = 620, rowH = 110, T = 20, L = 190, R = 50, H = T + rowH * ITEMS.length + 40, X = v => L + (v - 1) / 6 * (W - L - R);
+    const W = 620, rowH = 140, T = 20, L = 190, R = 50, H = T + rowH * ITEMS.length + 40, X = v => L + (v - 1) / 6 * (W - L - R);
     let s = `<svg viewBox="0 0 ${W} ${H}">`;
     for (let v = 1; v <= 7; v++) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 30}" stroke="#eee"/><text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#80868b">${v}</text>`;
     ITEMS.forEach(([k], n) => {
       const y = T + rowH * n + rowH / 2;
       s += `<text x="12" y="${y + 4}" text-anchor="start" font-size="13" font-weight="500">${ILABEL[k]}</text>`;
       G.forEach((g, j) => {
-        const a = vals(g.arr, k), m = mean(a), yy = y + (j - 1.5) * 20;
+        const a = vals(g.arr, k), m = mean(a), yy = y + (j - (G.length - 1) / 2) * 20;
         s += `<line x1="${X(Math.min(...a))}" x2="${X(Math.max(...a))}" y1="${yy}" y2="${yy}" stroke="${g.c}" stroke-opacity=".28" stroke-width="8" stroke-linecap="round"/>` +
           `<circle cx="${X(m)}" cy="${yy}" r="7" fill="${g.c}" stroke="#fff" stroke-width="1.5"/>` +
           `<text x="${X(Math.max(...a)) + 14}" y="${yy + 4}" font-size="12" fill="${g.c}" font-weight="700">${f2(m)}</text>`;
@@ -400,7 +406,7 @@ function drawScatter(host, o) {
 // ---- pre / post answers by outcome situation ----
 (function () {
   const G = window.OUTCOME_G;
-  document.getElementById("qa-legend2").innerHTML = G.map(g => `<span><i style="background:${g.c}"></i>${g.code} (n=${g.arr.length})</span>`).join("");
+  document.getElementById("qa-legend2").innerHTML = G.map(g => `<span><i style="background:${g.c}"></i>${g.code}${g.label.endsWith("not realized") ? " not realized" : (g.label.endsWith("realized") ? " realized" : "")} (n=${g.arr.length})</span>`).join("");
   const conv = v => { if (v === "" || v === undefined) return null; if (!isNaN(Number(v))) return Number(v); if (/^yes\b/i.test(v)) return 1; if (/^no\b/i.test(v)) return 0; return null; };
   const byP = d => { const m = {}; d.rows.forEach(r => m[r[0]] = r); return m; };
   const forms = [["Pre", DATA.pre, byP(DATA.pre)], ["Post", DATA.post, byP(DATA.post)]];
@@ -418,7 +424,7 @@ function drawScatter(host, o) {
   const perGroup = q => G.map(g => g.arr.map(t => { const row = q.m[t.P]; return row ? conv(row[q.c]) : null; }).filter(v => v !== null));
   const wrap = (str, n) => { const out = []; let cur = ""; str.split(" ").forEach(w => { if ((cur + " " + w).trim().length > n) { out.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }); if (cur) out.push(cur); return out; };
   function rows(host, list, o) {
-    const W = 620, rowH = 100, T = 20, L = 80, R = 46, H = T + rowH * list.length + 40;
+    const W = 620, rowH = 128, T = 20, L = 80, R = 46, H = T + rowH * list.length + 40;
     const X = v => L + (v - o.lo) / (o.hi - o.lo) * (W - L - R);
     let s = `<svg viewBox="0 0 ${W} ${H}">`;
     o.ticks.forEach(v => s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 30}" stroke="#eee"/><text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#80868b">${o.tl(v)}</text>`);
@@ -427,10 +433,10 @@ function drawScatter(host, o) {
       s += `<text text-anchor="start" font-size="12" font-weight="500">` + lines.map((ln, k) => `<tspan x="12" y="${y + 4 + (k - (lines.length - 1) / 2) * 15}">${esc(ln)}</tspan>`).join("") + `</text>`;
       perGroup(q).forEach((a, j) => {
         if (!a.length) return;
-        const m = mean(a), yy = y + (j - 1.5) * 18;
+        const m = mean(a), yy = y + (j - (G.length - 1) / 2) * 18;
         if (!q.binary) s += `<line x1="${X(Math.min(...a))}" x2="${X(Math.max(...a))}" y1="${yy}" y2="${yy}" stroke="${G[j].c}" stroke-opacity=".28" stroke-width="8" stroke-linecap="round"/>`;
         else s += `<line x1="${X(0)}" x2="${X(m)}" y1="${yy}" y2="${yy}" stroke="${G[j].c}" stroke-opacity=".28" stroke-width="8" stroke-linecap="round"/>`;
-        s += `<circle cx="${X(m)}" cy="${yy}" r="7" fill="${G[j].c}" stroke="#fff" stroke-width="1.5"><title>${G[j].code}: ${o.fmt(m)} (n=${a.length})</title></circle>` +
+        s += `<circle cx="${X(m)}" cy="${yy}" r="7" fill="${G[j].c}" stroke="#fff" stroke-width="1.5"><title>${G[j].code}${G[j].label.endsWith("not realized") ? " not realized" : (G[j].label.endsWith("realized") ? " realized" : "")}: ${o.fmt(m)} (n=${a.length})</title></circle>` +
           `<text x="${X(q.binary ? m : Math.max(...a)) + 14}" y="${yy + 4}" font-size="12" fill="${G[j].c}" font-weight="700">${o.fmt(m)}</text>`;
       });
     });
@@ -489,7 +495,7 @@ function drawScatter(host, o) {
   document.getElementById("to-legend").innerHTML = G.map(g => `<span><i style="background:${g.c}"></i>${g.code} · ${g.label.replace(" (special case)", "")} (n=${g.arr.length})</span>`).join("");
   function outcomePair(list, rid, k) {
     const cell = (ty, g) => g.arr.filter(t => ty.test(t) && t[k] !== null);
-    const W = 620, rowH = 110, T = 20, L = 170, R = 90, H = T + rowH * list.length + 40, X = v => L + (v - 1) / 6 * (W - L - R);
+    const W = 620, rowH = 140, T = 20, L = 170, R = 90, H = T + rowH * list.length + 40, X = v => L + (v - 1) / 6 * (W - L - R);
     let s = `<svg viewBox="0 0 ${W} ${H}">`;
     for (let v = 1; v <= 7; v++) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 30}" stroke="#eee"/><text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#80868b">${v}</text>`;
     list.forEach((ty, i) => {
@@ -497,7 +503,7 @@ function drawScatter(host, o) {
       s += `<text text-anchor="start" font-size="12" font-weight="500">` + lines.map((ln, j) => `<tspan x="12" y="${y + 4 + (j - (lines.length - 1) / 2) * 15}">${esc(ln)}</tspan>`).join("") + `</text>`;
       G.forEach((g, j) => {
         const a = cell(ty, g).map(t => t[k]); if (!a.length) return;
-        const m = mean(a), yy = y + (j - 1.5) * 18;
+        const m = mean(a), yy = y + (j - (G.length - 1) / 2) * 18;
         s += `<line x1="${X(Math.min(...a))}" x2="${X(Math.max(...a))}" y1="${yy}" y2="${yy}" stroke="${g.c}" stroke-opacity=".28" stroke-width="8" stroke-linecap="round"/>` +
           `<circle cx="${X(m)}" cy="${yy}" r="7" fill="${g.c}" stroke="#fff" stroke-width="1.5"><title>${esc(ty.full)} · ${g.code}: mean ${f2(m)} (n=${a.length})</title></circle>` +
           `<text x="${X(Math.max(...a)) + 14}" y="${yy + 4}" font-size="12" fill="${g.c}" font-weight="700">${f2(m)} <tspan fill="#80868b" font-weight="400">n=${a.length}</tspan></text>`;
@@ -555,17 +561,19 @@ First surfaced: ${t.first}` : ""}</title>` +
     const FG = [
       { key: "Human", label: "Participant surfaced first", c: "#3b82f6" },
       { key: "AI", label: "AI surfaced first", c: "#9b8cf0" },
+      { key: "AI", sub: 1, label: "AI surfaced first, realized", c: "#6d4fd6" },
+      { key: "AI", sub: 0, label: "AI surfaced first, not realized", c: "#cdc4f7" },
       { key: "Not surfaced", label: "Not surfaced", c: "#b0b5ba" },
-    ].map(g => Object.assign(g, { arr: flw.filter(t => t.first === g.key) }));
+    ].map(g => Object.assign(g, { arr: flw.filter(t => t.first === g.key && (g.sub === undefined || (g.sub ? window.isRealized(t) : !window.isRealized(t)))) }));
     document.getElementById("first-legend").innerHTML = FG.map(g => `<span><i style="background:${g.c}"></i>${g.label} (n=${g.arr.length})</span>`).join("");
-    const W = 620, rowH = 110, T = 20, L = 190, R = 50, H = T + rowH * ITEMS.length + 40, X = v => L + (v - 1) / 6 * (W - L - R);
+    const W = 620, rowH = 130, T = 20, L = 190, R = 50, H = T + rowH * ITEMS.length + 40, X = v => L + (v - 1) / 6 * (W - L - R);
     let s = `<svg viewBox="0 0 ${W} ${H}">`;
     for (let v = 1; v <= 7; v++) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 30}" stroke="#eee"/><text x="${X(v)}" y="${H - 12}" text-anchor="middle" font-size="12" fill="#80868b">${v}</text>`;
     ITEMS.forEach(([k], n) => {
       const y = T + rowH * n + rowH / 2;
       s += `<text x="12" y="${y + 4}" text-anchor="start" font-size="13" font-weight="500">${ILABEL[k]}</text>`;
       FG.forEach((g, j) => {
-        const a = vals(g.arr, k), m = mean(a), yy = y + (j - 1) * 24;
+        const a = vals(g.arr, k), m = mean(a), yy = y + (j - (FG.length - 1) / 2) * 22;
         s += `<line x1="${X(Math.min(...a))}" x2="${X(Math.max(...a))}" y1="${yy}" y2="${yy}" stroke="${g.c}" stroke-opacity=".28" stroke-width="8" stroke-linecap="round"/>` +
           `<circle cx="${X(m)}" cy="${yy}" r="7" fill="${g.c}" stroke="#fff" stroke-width="1.5"><title>${g.label}: mean ${f2(m)} (n=${a.length})</title></circle>` +
           `<text x="${X(Math.max(...a)) + 14}" y="${yy + 4}" font-size="12" fill="${g.c}" font-weight="700">${f2(m)}</text>`;
@@ -595,10 +603,12 @@ First surfaced: ${t.first}` : ""}</title>` +
       { label: "Reference", c: COL.Reference, arr: ref },
       { label: "Flawed", c: COL.Flawed, arr: flw },
     ]],
-    ["Flawed by outcome", window.OUTCOME_G.map(g => ({ label: g.code, c: g.c, arr: g.arr }))],
+    ["Flawed by outcome", window.OUTCOME_G.map(g => ({ label: g.code + (g.label.endsWith("not realized") ? " not realized" : (g.label.endsWith("realized") ? " realized" : "")), c: g.c, arr: g.arr }))],
     ["Flawed by who surfaced first", [
       { label: "Participant first", c: "#3b82f6", arr: flw.filter(t => t.first === "Human") },
       { label: "AI first", c: "#9b8cf0", arr: flw.filter(t => t.first === "AI") },
+      { label: "AI first, realized", c: "#6d4fd6", arr: flw.filter(t => t.first === "AI" && window.isRealized(t)) },
+      { label: "AI first, not realized", c: "#cdc4f7", arr: flw.filter(t => t.first === "AI" && !window.isRealized(t)) },
       { label: "Not surfaced", c: "#b0b5ba", arr: flw.filter(t => t.first === "Not surfaced") },
     ]],
   ];
@@ -679,7 +689,11 @@ First surfaced: ${t.first}` : ""}</title>` +
   const XE = X0 + maxT * CELL + 14, XN = XE + 28;
   groups.forEach(([key, title]) => {
     const g = rows.filter(r => r.first === key).sort((a, b) => (a.at === null) - (b.at === null) || (a.at || 0) - (b.at || 0) || a.codes.length - b.codes.length);
-    svg += `<text x="12" y="${y + 14}" font-size="13" font-weight="600">${title} <tspan font-weight="400" fill="#80868b">(${g.length})</tspan></text>`;
+    const avg = arr => arr.length ? (arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(1) + ` (n=${arr.length})` : "none",
+      mRz = avg(g.filter(r => r.at && r.rzAt).map(r => r.rzAt - r.at)), mCo = avg(g.filter(r => r.at && r.cor).map(r => r.cor - r.at));
+    const aft = g.filter(r => r.at).map(r => r.codes.length - r.at), mAft = aft.length ? aft.reduce((s, v) => s + v, 0) / aft.length : null;
+    svg += `<text x="12" y="${y + 14}" font-size="13" font-weight="600">${title} <tspan font-weight="400" fill="#80868b">(${g.length})</tspan>` +
+      (mAft !== null ? `<tspan x="${X0}" font-weight="400" fill="#5f6368" font-size="12">mean prompts after surfaced first: ${mAft.toFixed(1)}${key === "AI" ? ` \u00b7 until realized: ${mRz} \u00b7 until corrected: ${mCo}` : ""}</tspan>` : "") + `</text>`;
     y += 24;
     g.forEach(r => {
       svg += `<g>` +
@@ -698,8 +712,7 @@ First surfaced: ${t.first}` : ""}</title>` +
       if (r.cor && r.corBy === "AI") {
         const xa = X0 + (r.cor - 1) * CELL + SZ, xb = X0 + r.cor * CELL, xm = (xa + xb) / 2;
         svg += `<g><title>${esc(tipText("Correct result appears in the AI reply to prompt " + r.cor, r.cctx))}</title><rect x="${xa}" y="${mid - 10}" width="${xb - xa}" height="${SZ + 2}" fill="transparent"/>` +
-          `<line x1="${xa}" x2="${xb}" y1="${mid}" y2="${mid}" stroke="#9b8cf0" stroke-width="1.5"/>` +
-          `<path d="M${xm} ${mid + 1} L${xm - 3.5} ${mid + 8} L${xm + 3.5} ${mid + 8} Z" fill="#9b8cf0"/></g>`;
+          `<path d="M${xm} ${mid - 2} L${xm - 5} ${mid - 11} L${xm + 5} ${mid - 11} Z" fill="none" stroke="#9b8cf0" stroke-width="1.8" stroke-linejoin="round"/></g>`;
       }
       [...r.codes].forEach((ch, i) => {
         const x = X0 + i * CELL, ring = key === "Human" && r.at === i + 1 ? RINGC.Human : null;

@@ -6,15 +6,15 @@ Extracted excel files from raw data.
 
 ## Label
 
-1. `participants/participant_chat.xlsx`: Chat logs of all 24 participants with the open codes. Cell background colour marks the task position(task1: yellow, task2: green, task3: blue, task4: orange).
+1. `participants/participant_chat.xlsx`: Chat logs of all 24 participants with open codes. Cell colour marks task position (1 yellow, 2 green, 3 blue, 4 orange).
 
-2. `participants/participant_results.xlsx`: The Full tab has 96 task rows with each participant's per-task form answers. The Flaw tab has information for the 48 Flawed episodes
+2. `participants/participant_results.xlsx`: Full tab = 96 task rows with per-task form answers; Flaw tab = the 48 Flawed episodes.
 
-3. `participants/participant_statistic.xlsx`: It has the infomation for participants.
+3. `participants/participant_statistic.xlsx`: Pre-task and post-task answers per participant.
 
-4. `open_code_statistics.xlsx`: One sheet with all open-code counts. Blocks are All / User / AI, then the same for Reference and Flawed (light background colors mark user, AI, reference and flawed). User blocks show both the main label (256 coded prompts) and all labels (316).
+4. `open_code_statistics.xlsx`: Open-code counts (All / User / AI, then Reference and Flawed). User blocks show main labels (256 prompts) and all labels (316).
 
-5. `trajectory_statistics.xlsx`: Everything about behavioral trajectories in one workbook. Trajectory Counts; Episodes (trajectory of each episode with a Condition column, main label only); Flawed Statistics and Reference Statistics (detection, accuracy and ratings by trajectory); Sequence Classes (each distinct sequence and its trajectory class); Color Sequences (the color-coded sequence of every episode).
+5. `trajectory_statistics.xlsx`: Trajectory counts, per-episode trajectories, Flawed and Reference statistics, sequence classes and colour sequences.
 
 ## Python Scripts
 Regular Analysis:
